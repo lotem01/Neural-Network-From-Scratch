@@ -45,6 +45,14 @@ Two fresh inspection runs both exited successfully and produced identical output
 
 - Changed the gradient-test plot to the notes' format (section 2.10.1): ε_k = 0.1·0.5^k for k = 1..8, both errors on a semilogy plot against k. The zero-order error halves and the first-order error quarters at each step. The direction is still normalized and includes the bias row; the inner product with the gradient is trace(dᵀG) (section 2.10.5).
 
+## 2026-11-22: Adam optimizer
+
+- Pulled the user's gradient-test graph changes from `origin/main` before starting; retained the updated plot and its notes format.
+- Added `optimizer.py`: `Adam.step` maintains exponential averages of the gradient and squared gradient, applies bias correction, and updates one weight array. `minimize` shuffles column-oriented samples each epoch, uses every mini-batch including a smaller final batch, and evaluates full-data loss before training and after each epoch. It accepts the existing softmax objective interface and creates fresh optimizer state on each call.
+- Adam was chosen as requested. Its coordinate-specific adaptive updates can make tuning easier, but it stores two extra arrays and its learning rate still needs tuning. The default learning rate is 0.01; beta1=0.9, beta2=0.999, epsilon=1e-8. Full-data loss each epoch makes progress easy to inspect but adds computation; it is not used in the update. The optimizer operates on one weight array; multi-layer models can later extend this interface if needed.
+- Added a seeded synthetic least-squares experiment and compared against `numpy.linalg.lstsq`. With 200 samples, batch size 20, and 150 epochs, loss fell from 0.57937783 to 0.00471653; the direct solution's loss was 0.00469126. The gap is expected because mini-batch gradients remain noisy with a constant learning rate. The plot is generated at `results/adam_least_squares.png` and is not tracked.
+- Verification covers hand-calculated bias-corrected Adam steps, convergence and seeded reproducibility, complete mini-batch coverage, compatibility with softmax, existing softmax checks, and the pulled gradient-test script.
+
 ## Next steps
 
-Implement a reusable mini-batch SGD optimizer and verify it on a synthetic least-squares problem before applying it to the softmax classifier.
+Run the required softmax classification experiments on GMM and either SwissRoll or Peaks. Record training and validation loss and accuracy by epoch, compare learning rates and batch sizes, and prepare the report plots.

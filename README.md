@@ -35,3 +35,15 @@ Run the checks and create the assignment's gradient-test plot from the project d
 ```
 
 The second command saves `results/softmax_gradient_check.png` and prints, for each k with ε = 0.1·0.5^k, the zero-order error |F(W + εd) − F(W)| and the first-order error |F(W + εd) − F(W) − ε⟨d, ∇F⟩|. As in the course notes (section 2.10.1), both are plotted on a semilogarithmic scale against k. The results directory is generated locally and is not tracked in Git.
+
+## Adam optimizer
+
+`optimizer.py` implements Adam and a mini-batch training loop. The loop accepts any function with the same `(weights, features, targets) -> (loss, gradient)` interface as the softmax function. Each epoch shuffles the sample columns, updates on each mini-batch, and records the full training loss. The returned history starts with the loss before training. A seed makes the shuffle reproducible.
+
+Run the synthetic least-squares demonstration:
+
+```powershell
+.\.venv\Scripts\python.exe -m experiments.least_squares_adam
+```
+
+It compares Adam with NumPy's direct least-squares solution and saves `results/adam_least_squares.png`. Adam's defaults here are learning rate `0.01`, β₁ `0.9`, β₂ `0.999`, and ε `1e-8`. The learning rate, batch size, number of epochs, and seed can be set when calling `minimize`.
