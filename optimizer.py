@@ -26,12 +26,14 @@ class Adam:
 
 
 def minimize(loss_and_gradient, initial_weights, features, targets, *,
-             learning_rate=0.01, batch_size=32, epochs=100, seed=42):
+             learning_rate=0.01, batch_size=32, epochs=100, seed=42,
+             on_epoch=None):
     """Train on column-oriented data and return weights and full-data losses.
 
     The objective receives (weights, features, targets) and returns (loss, gradient).
     The loss history contains the initial loss followed by one loss per epoch.
     Each call starts a new Adam state and does not modify the initial weights.
+    If provided, on_epoch(epoch, weights, loss) can return True to stop training.
     """
     sample_count = features.shape[1]
     if sample_count == 0 or targets.shape[1] != sample_count:
@@ -44,8 +46,10 @@ def minimize(loss_and_gradient, initial_weights, features, targets, *,
     rng = np.random.default_rng(seed)
     initial_loss, _ = loss_and_gradient(weights, features, targets)
     losses = [initial_loss]
+    if on_epoch is not None and on_epoch(0, weights, initial_loss):
+        return weights, np.array(losses)
 
-    for _ in range(epochs):
+    for epoch in range(1, epochs + 1):
         indices = rng.permutation(sample_count)
         for start in range(0, sample_count, batch_size):
             batch = indices[start:start + batch_size]
@@ -53,5 +57,7 @@ def minimize(loss_and_gradient, initial_weights, features, targets, *,
             weights = optimizer.step(weights, gradient)
         loss, _ = loss_and_gradient(weights, features, targets)
         losses.append(loss)
+        if on_epoch is not None and on_epoch(epoch, weights, loss):
+            break
 
     return weights, np.array(losses)

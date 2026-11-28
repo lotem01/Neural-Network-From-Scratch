@@ -51,6 +51,20 @@ class AdamTests(unittest.TestCase):
                  np.zeros((1, 5)), batch_size=2, epochs=1)
         self.assertEqual(sorted(seen), list(range(5)))
 
+    def test_epoch_callback_can_stop_training(self):
+        calls = []
+
+        def record(epoch, weights, loss):
+            calls.append((epoch, loss))
+            return epoch == 2
+
+        features = np.array([[1.0, 2.0]])
+        targets = np.array([[2.0, 4.0]])
+        _, losses = minimize(least_squares, np.zeros((1, 1)), features, targets,
+                             batch_size=1, epochs=10, on_epoch=record)
+        self.assertEqual([epoch for epoch, _ in calls], [0, 1, 2])
+        np.testing.assert_allclose([loss for _, loss in calls], losses)
+
 
 if __name__ == "__main__":
     unittest.main()
