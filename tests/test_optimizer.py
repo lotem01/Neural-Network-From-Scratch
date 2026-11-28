@@ -3,11 +3,18 @@ import unittest
 import numpy as np
 
 from experiments.least_squares_adam import least_squares
-from optimizer import Adam, minimize
+from optimizer import Adam, halving_rate, minimize
 from softmax import add_bias, loss_and_gradient
 
 
 class AdamTests(unittest.TestCase):
+    def test_halving_rate_changes_at_each_tenth_epoch_boundary(self):
+        self.assertAlmostEqual(halving_rate(0.01, 1), 0.01)
+        self.assertAlmostEqual(halving_rate(0.01, 10), 0.01)
+        self.assertAlmostEqual(halving_rate(0.01, 11), 0.005)
+        self.assertAlmostEqual(halving_rate(0.01, 20), 0.005)
+        self.assertAlmostEqual(halving_rate(0.01, 21), 0.0025)
+
     def test_bias_corrected_updates(self):
         weights = np.array([1.0])
         adam = Adam(weights, learning_rate=0.1, beta1=0.9, beta2=0.999, epsilon=0.0)
@@ -64,6 +71,21 @@ class AdamTests(unittest.TestCase):
                              batch_size=1, epochs=10, on_epoch=record)
         self.assertEqual([epoch for epoch, _ in calls], [0, 1, 2])
         np.testing.assert_allclose([loss for _, loss in calls], losses)
+
+    def test_learning_rate_schedule_changes_each_epoch(self):
+        calls = []
+
+        def schedule(epoch):
+            calls.append(epoch)
+            return 0.1 if epoch == 1 else 0.0
+
+        features = np.array([[1.0]])
+        targets = np.array([[2.0]])
+        weights, losses = minimize(least_squares, np.zeros((1, 1)), features, targets,
+                                   batch_size=1, epochs=2, learning_rate_schedule=schedule)
+        self.assertEqual(calls, [1, 2])
+        self.assertAlmostEqual(weights[0, 0], 0.1, places=7)
+        self.assertAlmostEqual(losses[1], losses[2])
 
 
 if __name__ == "__main__":

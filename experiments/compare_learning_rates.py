@@ -1,4 +1,4 @@
-"""Compare learning rates on the course classification datasets."""
+"""Compare initial learning rates using the selected halving schedule."""
 
 import argparse
 import csv
@@ -20,7 +20,7 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--rates", type=float, nargs="+", default=LEARNING_RATES,
                         help="Learning rates to compare")
-    parser.add_argument("--output", type=Path, default=Path("results/learning_rate_comparison"),
+    parser.add_argument("--output", type=Path, default=Path("results/learning_rate_comparison_halving"),
                         help="Directory for plots and trial results")
     args = parser.parse_args()
     if any(rate <= 0 or not np.isfinite(rate) for rate in args.rates):

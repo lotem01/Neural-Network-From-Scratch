@@ -55,7 +55,7 @@ $env:OPENBLAS_NUM_THREADS = '1'
 .\.venv\Scripts\python.exe -m experiments.softmax_classification
 ```
 
-The script runs SwissRoll and GMM with learning rates 0.001, 0.01, 0.05 and batch sizes 128, 512, using seed 42. It starts with zero weights and does not normalize the data. It evaluates both full data splits at epoch 0 and after every epoch, stopping after at least 30 epochs when the best checkpoint has not improved for 20 epochs, or after 120 epochs. It selects the best validation accuracy (validation loss breaks ties), saves a plot and checkpoint for each selected run, and records every trial in `results/softmax_classification/`. The plots show all epochs actually run and mark the selected checkpoint. The current results are tracked in Git.
+The script runs SwissRoll and GMM with initial learning rates 0.001, 0.01, 0.05 and batch sizes 128, 512, using seed 42. The learning rate is halved every 10 epochs: epochs 1–10 use the initial rate, 11–20 use half, and so on. It starts with zero weights and does not normalize the data. It evaluates both full data splits at epoch 0 and after every epoch, stopping after at least 30 epochs when the best checkpoint has not improved for 20 epochs, or after 120 epochs. It selects the best validation accuracy (validation loss breaks ties), saves a plot and checkpoint for each selected run, and records every trial in `results/softmax_classification_halving/`. The plots show all epochs actually run and mark the selected checkpoint. Earlier constant-rate results remain in `results/softmax_classification/`.
 
 The validation split is used for checkpoint and hyperparameter selection; its score is therefore not an independent test estimate. The assignment supplies no separate test split.
 
@@ -66,10 +66,37 @@ $env:OPENBLAS_NUM_THREADS = '1'
 .\.venv\Scripts\python.exe -m experiments.compare_learning_rates
 ```
 
-The script compares rates 0.05, 0.1, 0.3 and 0.5 at batch sizes 128 and 512, and saves the first-30-epoch comparison plots, full per-run plots and histories, and summary statistics under `results/learning_rate_comparison/`. It uses the same seed, data and stopping rule as the original experiment.
+The script compares initial rates 0.05, 0.1, 0.3 and 0.5 at batch sizes 128 and 512, using the selected halving schedule. It saves the first-30-epoch comparison plots, full per-run plots and histories, and summary statistics under `results/learning_rate_comparison_halving/`. The earlier constant-rate results remain in `results/learning_rate_comparison/`.
 
 To repeat the smaller-rate comparison without replacing those results:
 
 ```powershell
-.\.venv\Scripts\python.exe -m experiments.compare_learning_rates --rates 0.0001 0.001 0.01 --output results/small_learning_rates
+.\.venv\Scripts\python.exe -m experiments.compare_learning_rates --rates 0.0001 0.001 0.01 --output results/small_learning_rates_halving
 ```
+
+To compare batch sizes 32, 128 and 1024 on SwissRoll and GMM and inspect their geometry:
+
+```powershell
+$env:OPENBLAS_NUM_THREADS = '1'
+.\.venv\Scripts\python.exe -m experiments.batch_size_diagnostics
+```
+
+The script records 30 epochs at learning rates 0.001 and 0.01, measures batch-gradient variation at the same full-data solution, and compares the linear classifier with a separate three-nearest-neighbor sanity check. The latter is a diagnostic, not the assigned model. Plots, histories, and summary tables are saved to `results/batch_size_diagnostics/`.
+
+To compare a constant learning rate against halving it every 10 epochs, and check sensitivity to small changes in the weights:
+
+```powershell
+$env:OPENBLAS_NUM_THREADS = '1'
+.\.venv\Scripts\python.exe -m experiments.learning_rate_decay
+```
+
+The experiment uses batch size 128, 80 epochs, and seeds 42–44 on SwissRoll and GMM. It saves graphs, histories, and tables to `results/learning_rate_decay/`. The optional `learning_rate_schedule(epoch)` argument to `minimize` sets the rate at the beginning of each epoch without resetting Adam's state; omitting it keeps the original constant-rate behavior.
+
+To compare halving every 10 epochs with inverse-time decay, using the same data and seeds:
+
+```powershell
+$env:OPENBLAS_NUM_THREADS = '1'
+.\.venv\Scripts\python.exe -m experiments.compare_decay_schedules
+```
+
+The plots show all three seeds faintly and their average as a solid line. Results are saved to `results/decay_schedule_comparison/`. This is a historical comparison; the classification experiment uses the selected halving schedule.

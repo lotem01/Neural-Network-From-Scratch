@@ -3,6 +3,11 @@
 import numpy as np
 
 
+def halving_rate(initial_rate, epoch):
+    """Keep the initial rate for 10 epochs, then halve it every 10 epochs."""
+    return initial_rate * 0.5 ** ((epoch - 1) // 10)
+
+
 class Adam:
     """Maintain Adam's moving averages for one array of parameters."""
 
@@ -27,13 +32,14 @@ class Adam:
 
 def minimize(loss_and_gradient, initial_weights, features, targets, *,
              learning_rate=0.01, batch_size=32, epochs=100, seed=42,
-             on_epoch=None):
+             on_epoch=None, learning_rate_schedule=None):
     """Train on column-oriented data and return weights and full-data losses.
 
     The objective receives (weights, features, targets) and returns (loss, gradient).
     The loss history contains the initial loss followed by one loss per epoch.
     Each call starts a new Adam state and does not modify the initial weights.
     If provided, on_epoch(epoch, weights, loss) can return True to stop training.
+    learning_rate_schedule(epoch) may set the rate at the start of each epoch.
     """
     sample_count = features.shape[1]
     if sample_count == 0 or targets.shape[1] != sample_count:
@@ -50,6 +56,8 @@ def minimize(loss_and_gradient, initial_weights, features, targets, *,
         return weights, np.array(losses)
 
     for epoch in range(1, epochs + 1):
+        if learning_rate_schedule is not None:
+            optimizer.learning_rate = learning_rate_schedule(epoch)
         indices = rng.permutation(sample_count)
         for start in range(0, sample_count, batch_size):
             batch = indices[start:start + batch_size]

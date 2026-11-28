@@ -1,0 +1,3 @@
+dataset,reference_train_loss,reference_validation_loss,reference_validation_accuracy,centered_weight_norm,min_nudged_accuracy,max_nudged_accuracy,min_nudged_validation_loss,max_nudged_validation_loss
+SwissRoll,0.6931432907980197,0.6931668364239716,0.5296,0.00821859698167846,0.4114,0.5732,0.6929075578230538,0.6935316762286181
+GMM,1.22263760404587,1.2160044736371876,0.49296,4.474114339078997,0.49008,0.49488,1.2159445524170502,1.216105488841009

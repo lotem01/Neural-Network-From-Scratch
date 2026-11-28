@@ -6,7 +6,7 @@ from pathlib import Path
 import numpy as np
 from scipy.io import loadmat
 
-from optimizer import minimize
+from optimizer import halving_rate, minimize
 from softmax import add_bias, loss_and_gradient
 
 
@@ -50,7 +50,8 @@ def run_trial(train_x, train_y, val_x, val_y, learning_rate, batch_size):
     initial_weights = np.zeros((train_x.shape[0], train_y.shape[0]))
     minimize(loss_and_gradient, initial_weights, train_x, train_y,
              learning_rate=learning_rate, batch_size=batch_size, epochs=MAX_EPOCHS,
-             seed=SEED, on_epoch=record)
+             seed=SEED, on_epoch=record,
+             learning_rate_schedule=lambda epoch: halving_rate(learning_rate, epoch))
     return np.asarray(history), best_weights, best_epoch
 
 
@@ -76,7 +77,7 @@ def write_plot(name, history, best_epoch, output):
 
 
 def main():
-    output = Path("results/softmax_classification")
+    output = Path("results/softmax_classification_halving")
     output.mkdir(parents=True, exist_ok=True)
     summary = []
     for name, filename in DATASETS.items():
