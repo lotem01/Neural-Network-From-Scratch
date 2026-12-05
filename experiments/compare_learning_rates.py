@@ -9,6 +9,7 @@ import numpy as np
 from scipy.io import loadmat
 
 from experiments.softmax_classification import BATCH_SIZES, DATASETS, SEED, run_trial, write_plot
+from optimizer import BASELINE_EPSILON
 from softmax import add_bias
 
 
@@ -37,7 +38,7 @@ def main():
             fig, axes = plt.subplots(1, 2, figsize=(11, 4))
             for learning_rate in args.rates:
                 history, weights, best_epoch = run_trial(
-                    train_x, train_y, val_x, val_y, learning_rate, batch_size
+                    train_x, train_y, val_x, val_y, learning_rate, batch_size, epsilon=BASELINE_EPSILON
                 )
                 # Compare the same first 30 training epochs for every run.
                 comparison = history[1:COMPARISON_EPOCHS + 1]
@@ -53,8 +54,9 @@ def main():
                 axes[0].plot(comparison[:, 0], 100 * comparison[:, 4], label=label)
                 axes[1].plot(comparison[:, 0], comparison[:, 2], label=label)
                 stem = f"{name}_batch{batch_size}_lr{learning_rate:g}"
-                write_plot(name + f" (batch {batch_size}, lr {learning_rate:g})",
-                           history, best_epoch, output / f"{stem}.png")
+                write_plot(name, history, best_epoch, output / f"{stem}.png",
+                           method="adam", learning_rate=learning_rate, batch_size=batch_size,
+                           epsilon=BASELINE_EPSILON)
                 np.savez(output / f"{stem}.npz", history=history, weights=weights,
                          best_epoch=best_epoch, learning_rate=learning_rate,
                          batch_size=batch_size, seed=SEED)

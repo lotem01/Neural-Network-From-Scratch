@@ -113,6 +113,64 @@ Two fresh inspection runs both exited successfully and produced identical output
 - The comparison script now compares initial rates with halving and writes to a separate default output directory, so previous constant-rate reports are not overwritten. Existing constant-rate Adam behavior remains available to the least-squares and historical diagnostic experiments; the chosen classification path uses halving.
 - Verified all 13 unit tests and reloaded both selected checkpoints to reproduce their validation accuracy. The finite halving schedule reduces late movement but does not guarantee generalization or meet the notes' infinite non-summability condition for classical SGD.
 
+## 2026-12-02 · Frontal-check preparation
+
+- Created [the ten-page Part I study guide](output/pdf/frontal-check-guide.pdf) for the oral check. It follows a training batch through the code, uses one two-class prediction to explain loss and gradients, and uses two Adam updates to explain why bias correction continues after the first batch.
+- Used the saved gradient-test, least-squares, classification and SwissRoll figures so the team can rehearse against the actual experiments. The ten-page limit favors worked examples and explanations of the design trade-offs over algebraic derivations. The guide distinguishes checkpoint selection from stopping and compares the linear model's limits with the effect of the learning-rate schedule.
+- Verified the worked example with `loss_and_gradient`, recomputed the selected training and validation metrics from both saved checkpoints, and checked the decay comparison against the recorded trials. Confirmed the PDF has ten searchable, bookmarked pages and visually reviewed each rendered page.
+- Added a [Hebrew edition of the frontal-check guide](output/pdf/frontal-check-guide-he.pdf). The explanations, tables, chart axes and legends are in Hebrew. Code identifiers retain their spelling so the team can find each function during rehearsal. The figures use the original experiment routines and saved classification histories. Checked right-to-left layout, signs and decimals, searchable Hebrew text, and navigation across all ten pages.
+
+## 2026-12-05 · Lecture follow-up on SGD and Adam epsilon
+
+- Added plain mini-batch SGD alongside Adam in `optimizer.py`. SGD subtracts the learning rate times the current batch gradient and stores no moments. Adam rescales each coordinate using its gradient history. Sharing the batch loop, halving schedule and epoch callback keeps the comparison focused on how the weights are updated.
+- The classification command accepts `--optimizer sgd` or `--epsilon 0.1` for Adam. The latter changes the positive offset in Adam's denominator. It reduces a step most when that coordinate's typical gradient magnitude is small, which can damp fluctuations or slow useful progress. The gradient-check perturbation is a separate parameter.
+- Repeated the original six-setting grid for each new option, with seed 42 and the existing validation selection and stopping rules. Stored the selected weights, full training/validation histories and plots in `results/softmax_sgd_halving/` and `results/softmax_adam_epsilon_0.1_halving/`. Earlier Adam results use epsilon 1e-8.
+
+| Best validation accuracy in the original grid | SwissRoll | GMM |
+| --- | ---: | ---: |
+| Adam, epsilon 1e-8 | 57.62% | 51.46% |
+| Adam, epsilon 0.1 | 56.74% | 50.94% |
+| Plain SGD | 56.50% | 50.29% |
+
+- To distinguish a high checkpoint from sustained performance, `experiments/compare_optimizers.py` uses batch 128, raw column-oriented inputs, zero weights, five paired shuffle seeds (42–46) and 30 epochs. All settings halve the starting rate every ten epochs. Adam starts at 0.05 with epsilon 1e-8, 0.0001, 0.01 or 0.1. SGD starts at 0.05 or 0.5 because the same rate gives different update sizes with and without Adam's rescaling. Per-seed checkpoint and late-window statistics and plots of epoch means are in `results/optimizer_comparison/`.
+- Verified SGD against the same direct least-squares solution as Adam. After 150 epochs at constant rate 0.01, SGD's distance to the solution was 0.0000922 and its loss gap was 4.26e-9. At 0.003 the distance was 0.01518. The smaller rate was slower on this problem. See `results/sgd_least_squares.png`. All 15 tests passed, including hand-calculated scheduled SGD and increased-epsilon Adam updates.
+
+### Average validation performance over epochs 21–30 and five seeds
+
+| Method | Starting rate | SwissRoll accuracy | SwissRoll loss | GMM accuracy | GMM loss |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| Adam, epsilon 1e-8 | 0.05 | 49.70% | 0.693572 | 49.09% | 1.217340 |
+| Adam, epsilon 0.0001 | 0.05 | 49.71% | 0.693571 | 49.08% | 1.217333 |
+| Adam, epsilon 0.01 | 0.05 | 50.04% | 0.693461 | 49.10% | 1.216880 |
+| Adam, epsilon 0.1 | 0.05 | 50.59% | 0.693204 | 49.25% | 1.216116 |
+| SGD | 0.05 | 52.89% | 0.693154 | 49.46% | 1.216969 |
+| SGD | 0.5 | 50.62% | 0.693198 | 49.18% | 1.216212 |
+
+- At starting rate 0.05, SGD beat baseline Adam on late accuracy for all five paired seeds on both datasets. Its mean absolute change between successive epochs fell to 2.60 percentage points on SwissRoll and 0.030 on GMM, versus 4.11 and 0.947 for baseline Adam. SGD approached the GMM loss minimum more slowly.
+- Raising Adam's epsilon to 0.1 lowered late validation loss on both datasets for all five seeds. It gave the lowest mean GMM loss of the six settings. Its late accuracy movement was 3.43 and 0.336 percentage points respectively. Epsilon 0.0001 nearly overlapped the original curves.
+- Retained the original Adam default for reproducibility and because it still won the original grid on peak validation accuracy. SGD at 0.05 is the strongest of the six settings for sustained accuracy in this window. Window averages describe a training trajectory. The seeds reuse the same validation samples, so they measure sensitivity to shuffling and provide no independent test score. The linear boundary still limits SwissRoll.
+- Reloaded all six selected checkpoints across the original and two new grids and reproduced their recorded training and validation metrics. Replaying both original Adam trials reproduced their saved weights and full histories.
+
+## 2026-12-05 · Higher least-squares rates and separate comparison figures
+
+- Replotted Adam and SGD at constant rates 0.01, 0.05 and 0.1 with the same features, initial weights and shuffle seed 42. The original noisy targets have a fitted minimum loss of 0.0046912562. The upper panels show weight distance and loss above this minimum with batches of 20. Higher rates sped up early progress but increased late fluctuations in this setting.
+- The lower panels mark 1e-15 and vary one feature of the problem at a time. With all 200 noisy samples per update, batch disagreement disappears and the weights can approach the direct solution to floating-point precision. With noise-free targets and batches of 20, every batch shares a zero-loss solution. Full-batch runs use 800 epochs and mini-batch runs 150 epochs, so their horizontal axes represent different update budgets.
+
+| Final result at rate 0.1 | Adam (epsilon 1e-8) | SGD |
+| --- | ---: | ---: |
+| Noisy mini-batch distance to fitted weights | 0.03854 | 0.003250 |
+| Noisy full-batch distance to fitted weights | 2.625e-16 | 8.861e-16 |
+| Noise-free mini-batch loss | 2.211e-22 | 1.868e-32 |
+
+- Each dataset now has one Adam epsilon figure and one original-Adam-versus-SGD figure. Both show validation accuracy and loss averaged over the same five seeds. The regenerated 60-trial CSV matched the earlier file byte for byte.
+- The local optimizer default changed to epsilon 0.1 during this work. Kept that default and made the 1e-8 baseline explicit in the least-squares and historical comparison scripts. The classifier routes each setting to its corresponding results directory. Updated the tests to distinguish the default step from an explicit epsilon override and to reproduce the original convergence test at 1e-8. All 15 tests passed. Checked all six figures visually.
+
+## 2026-12-05 · Selected Adam epsilon 0.1
+
+- The team selected 0.1 as the only Adam epsilon for the current least-squares demonstration and Adam-versus-SGD figures. Both now use the shared optimizer default. This supersedes the preceding plots and baseline table for the report. The earlier four-epsilon sweep is available with `--compare-epsilons` for explaining the decision.
+- At learning rate 0.1, Adam's final distance to the noisy least-squares fit was 0.01457 with batches of 20 and 2.661e-16 with batches of 200. With noise-free targets and batches of 20, final loss was 3.989e-34. The noisy minimum loss was 0.0046912562. Epsilon and learning rate are separate settings even when both equal 0.1.
+- Repeated the 30 paired classification trials and checked every row of `results/optimizer_comparison/optimizer_trials.csv` against the corresponding earlier trial. Mean validation accuracy over epochs 21–30 at starting rate 0.05 was 50.59% for Adam and 52.89% for SGD on SwissRoll, and 49.25% for Adam and 49.46% for SGD on GMM. Adam had the lower mean GMM loss (1.216116 vs 1.216969). All 15 tests passed. Inspected the three regenerated figures and their epsilon labels.
+
 ## Next steps
 
-Review the generated plots and experiment choices for the report. Consider additional seeds and a lower learning rate for SwissRoll to assess the stability of the observed peaks. The later network architecture is not specified in the supplied Part I brief.
+Use the study guide for the frontal check, then assemble the Part I submission report from the verified experiments and best-run figures. The later network architecture is not specified in the supplied Part I brief.

@@ -9,7 +9,7 @@ from scipy.io import loadmat
 
 from experiments.batch_size_diagnostics import reference_solution
 from experiments.softmax_classification import accuracy
-from optimizer import halving_rate, minimize
+from optimizer import BASELINE_EPSILON, halving_rate, minimize
 from softmax import add_bias, loss_and_gradient
 
 
@@ -37,7 +37,7 @@ def run_schedule(train_x, train_y, val_x, val_y, seed, schedule):
 
     initial = np.zeros((train_x.shape[0], train_y.shape[0]))
     weights, _ = minimize(loss_and_gradient, initial, train_x, train_y,
-                          learning_rate=INITIAL_RATE, batch_size=BATCH_SIZE,
+                          learning_rate=INITIAL_RATE, batch_size=BATCH_SIZE, epsilon=BASELINE_EPSILON,
                           epochs=EPOCHS, seed=seed, on_epoch=record,
                           learning_rate_schedule=schedule)
     return weights, np.asarray(history)

@@ -1,10 +1,11 @@
-"""Verify mini-batch Adam on a synthetic least-squares problem."""
+"""Verify Adam or plain SGD on the same synthetic least-squares problem."""
 
+import argparse
 from pathlib import Path
 
 import numpy as np
 
-from optimizer import minimize
+from optimizer import ADAM_EPSILON, minimize
 
 
 def least_squares(weights, features, targets):
@@ -15,47 +16,58 @@ def least_squares(weights, features, targets):
     return loss, gradient
 
 
+def run_fit(features, targets, reference, method, rate, batch_size, epochs):
+    distances = []
+
+    def record(epoch, weights, loss):
+        distances.append(np.linalg.norm(weights - reference))
+        return False
+
+    _, losses = minimize(least_squares, np.zeros_like(reference), features, targets,
+                         method=method, learning_rate=rate, batch_size=batch_size,
+                         epochs=epochs, seed=42, on_epoch=record)
+    return np.asarray(distances), losses
+
+
 def main():
     import matplotlib.pyplot as plt
+
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--optimizer", choices=("adam", "sgd"), default="adam")
+    args = parser.parse_args()
+    method_name = "SGD" if args.optimizer == "sgd" else f"Adam (ε = {ADAM_EPSILON:g})"
 
     rng = np.random.default_rng(42)
     features = rng.standard_normal((5, 200))
     true_weights = rng.standard_normal((5, 1))
     targets = true_weights.T @ features + 0.1 * rng.standard_normal((1, 200))
-    initial_weights = np.zeros((5, 1))
     reference_weights = np.linalg.lstsq(features.T, targets.T, rcond=None)[0]
     reference_loss, _ = least_squares(reference_weights, features, targets)
 
-    print(f"Least-squares reference loss: {reference_loss:.8f}")
-    fig, axes = plt.subplots(1, 2, figsize=(11, 4))
-    for learning_rate in (0.01, 0.003):
-        distances = []
-
-        def record(epoch, weights, loss):
-            distances.append(np.linalg.norm(weights - reference_weights))
-            return False
-
-        weights, losses = minimize(least_squares, initial_weights, features, targets,
-                                   learning_rate=learning_rate, batch_size=20,
-                                   epochs=150, seed=42, on_epoch=record)
-        gaps = np.maximum(losses - reference_loss, np.finfo(float).tiny)
-        epochs = np.arange(len(losses))
-        label = f"Learning rate {learning_rate:g}"
-        axes[0].semilogy(epochs, distances, label=label)
-        axes[1].semilogy(epochs, gaps, label=label)
-        print(f"{label}: final loss={losses[-1]:.8f}, "
-              f"loss gap={losses[-1] - reference_loss:.8g}, "
-              f"distance to reference={np.linalg.norm(weights - reference_weights):.8f}")
-
-    axes[0].set_ylabel("Distance to reference weights")
-    axes[1].set_ylabel("Loss minus reference loss")
-    for ax in axes:
-        ax.set_xlabel("Epoch")
-        ax.grid(True, which="both", alpha=0.3)
-        ax.legend()
-    fig.suptitle("Adam convergence on synthetic least squares")
-    fig.tight_layout()
-    output = Path("results/adam_least_squares.png")
+    print(f"Least-squares minimum loss (direct solution): {reference_loss:.10f}")
+    sample_count = features.shape[1]
+    fig, axes = plt.subplots(1, 2, figsize=(11, 4.8), sharey=True)
+    for ax, batch_size in zip(axes, (20, sample_count)):
+        # Record every epoch, but compare the two batch sizes after equal numbers of updates.
+        updates_per_epoch = sample_count // batch_size
+        epochs = 800 // updates_per_epoch
+        updates = np.arange(epochs + 1) * updates_per_epoch
+        for rate in (0.01, 0.05, 0.1):
+            distance, loss = run_fit(features, targets, reference_weights, args.optimizer,
+                                     rate, batch_size, epochs)
+            ax.semilogy(updates, distance, label=f"Learning rate {rate:g}", nonpositive="mask")
+            print(f"Batch {batch_size}, rate {rate:g}: final loss={loss[-1]:.8f}, "
+                  f"distance to fitted weights={distance[-1]:.3e}")
+        ax.axhline(1e-15, linestyle="--", color="black", linewidth=1, label=r"Distance $10^{-15}$")
+        batch_name = "Full batch" if batch_size == sample_count else "Mini-batch"
+        ax.set_title(f"{batch_name} · {batch_size} samples per update")
+        ax.set_xlabel("Weight updates")
+        ax.grid(alpha=0.25)
+    axes[0].set_ylabel("Distance to best-fit weights (log scale)")
+    fig.legend(*axes[0].get_legend_handles_labels(), loc="lower center", ncol=4, frameon=False)
+    fig.suptitle(f"{method_name} · least squares on {sample_count} noisy samples · constant learning rates")
+    fig.tight_layout(rect=(0, 0.09, 1, 1))
+    output = Path(f"results/{args.optimizer}_least_squares.png")
     output.parent.mkdir(parents=True, exist_ok=True)
     fig.savefig(output, dpi=160)
     plt.close(fig)

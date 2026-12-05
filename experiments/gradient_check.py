@@ -1,5 +1,3 @@
-"""Create the gradient test plot required by the assignment (notes, section 2.10.1)."""
-
 from pathlib import Path
 
 import matplotlib.pyplot as plt
@@ -17,7 +15,7 @@ def main():
     direction /= np.linalg.norm(direction)
 
     loss, gradient = loss_and_gradient(weights, features, targets)
-    # Matrix inner product <d, G> = trace(d^T G) (notes, section 2.10.5).
+    # Matrix inner product <d, G> = trace(d^T G).
     directional_derivative = np.sum(gradient * direction)
 
     epsilon = 0.1

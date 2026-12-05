@@ -7,6 +7,22 @@ from optimizer import Adam, halving_rate, minimize
 from softmax import add_bias, loss_and_gradient
 
 
+class OptimizerChoiceTests(unittest.TestCase):
+    def test_sgd_uses_the_raw_gradient_and_scheduled_rate(self):
+        # Prediction is the weight itself. With target zero the gradient equals the weight.
+        weights, losses = minimize(least_squares, [[2.0]], np.ones((1, 1)), np.zeros((1, 1)),
+                                   method="sgd", epochs=2,
+                                   learning_rate_schedule=lambda epoch: 0.5 / epoch)
+        np.testing.assert_allclose(weights, [[0.75]])
+        np.testing.assert_allclose(losses, [2.0, 0.5, 0.28125])
+
+    def test_adam_uses_requested_epsilon(self):
+        # On the first step the corrected gradient and its RMS both equal 0.1.
+        weights, _ = minimize(least_squares, [[0.1]], np.ones((1, 1)), np.zeros((1, 1)),
+                              learning_rate=0.01, epsilon=0.3, epochs=1)
+        np.testing.assert_allclose(weights, [[0.0975]])
+
+
 class AdamTests(unittest.TestCase):
     def test_halving_rate_changes_at_each_tenth_epoch_boundary(self):
         self.assertAlmostEqual(halving_rate(0.01, 1), 0.01)
@@ -31,8 +47,8 @@ class AdamTests(unittest.TestCase):
         targets = np.array([[2.0, -1.0, 0.5]]) @ features
         initial = np.zeros((3, 1))
         args = (least_squares, initial, features, targets)
-        weights, losses = minimize(*args, batch_size=16, epochs=120, seed=5)
-        repeated_weights, repeated_losses = minimize(*args, batch_size=16, epochs=120, seed=5)
+        weights, losses = minimize(*args, batch_size=16, epochs=120, seed=5, epsilon=1e-8)
+        repeated_weights, repeated_losses = minimize(*args, batch_size=16, epochs=120, seed=5, epsilon=1e-8)
         np.testing.assert_allclose(weights, [[2.0], [-1.0], [0.5]], atol=1e-4)
         np.testing.assert_array_equal(weights, repeated_weights)
         np.testing.assert_array_equal(losses, repeated_losses)
@@ -84,7 +100,8 @@ class AdamTests(unittest.TestCase):
         weights, losses = minimize(least_squares, np.zeros((1, 1)), features, targets,
                                    batch_size=1, epochs=2, learning_rate_schedule=schedule)
         self.assertEqual(calls, [1, 2])
-        self.assertAlmostEqual(weights[0, 0], 0.1, places=7)
+        # The first gradient is -2. Adam's default denominator is 2 + 0.1.
+        self.assertAlmostEqual(weights[0, 0], 0.1 * 2 / (2 + 0.1), places=7)
         self.assertAlmostEqual(losses[1], losses[2])
 
 

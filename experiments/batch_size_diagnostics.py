@@ -10,7 +10,7 @@ from scipy.optimize import minimize as scipy_minimize
 from scipy.spatial import cKDTree
 
 from experiments.softmax_classification import accuracy
-from optimizer import minimize
+from optimizer import BASELINE_EPSILON, minimize
 from softmax import add_bias, loss_and_gradient
 
 
@@ -109,7 +109,7 @@ def main():
 
                 initial = np.zeros((train_x.shape[0], train_y.shape[0]))
                 weights, _ = minimize(loss_and_gradient, initial, train_x, train_y,
-                                      learning_rate=learning_rate, batch_size=batch_size,
+                                      learning_rate=learning_rate, batch_size=batch_size, epsilon=BASELINE_EPSILON,
                                       epochs=EPOCHS, seed=SEED, on_epoch=record)
                 history = np.asarray(history)
                 updates_per_epoch = (train_x.shape[1] + batch_size - 1) // batch_size
