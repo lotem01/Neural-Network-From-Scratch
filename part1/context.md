@@ -1,4 +1,6 @@
-# Project context
+# Part 1 project context
+
+These are historical notes. For current paths and commands see the [experiment index](README.md).
 
 ## Goal and assignment
 
@@ -32,15 +34,15 @@ The three extracted files were compared byte-for-byte with their entries in `HW1
 | Peaks | 2 | 5 | 25,000 | 6,250 |
 | GMM | 5 | 5 | 25,000 | 6,250 |
 
-Class counts are approximately balanced; exact counts and every array shape are printed by `scripts/inspect_data.py`. Inspection only reads the files.
+Class counts are approximately balanced; exact counts and every array shape are printed by `../shared/inspect_data.py`. Inspection only reads the files.
 
 Two fresh inspection runs both exited successfully and produced identical output. `pip check` reported no broken dependencies. NumPy 2.5.5, SciPy 1.18.1, and Matplotlib 3.11.2 imported successfully. Matplotlib reported a cache-directory permissions warning in the restricted sandbox; future plotting commands may need `MPLCONFIGDIR` set to a writable project directory. No plotting was required for this step.
 
 ## 2026-11-20: softmax loss and gradient
 
-- Added `softmax.py` with an `add_bias` helper and `loss_and_gradient`. Features (including the bias row) have shape `(features + 1, samples)`, weights have shape `(features + 1, classes)`, and targets have shape `(classes, samples)`. Biases are the final weight row. This follows the course notation and avoids separate bias derivatives; the trade-off is explicitly adding a row of ones.
+- Added `../shared/softmax.py` with an `add_bias` helper and `loss_and_gradient`. Features (including the bias row) have shape `(features + 1, samples)`, weights have shape `(features + 1, classes)`, and targets have shape `(classes, samples)`. Biases are the final weight row. This follows the course notation and avoids separate bias derivatives; the trade-off is explicitly adding a row of ones.
 - For scores `W.T @ X`, subtract the largest score per sample before computing log probabilities. Compute the loss directly from log probabilities, which avoids both exponential overflow and taking the logarithm of an underflowed probability. The gradient is `X @ (P - C).T / samples`; it applies to targets whose columns sum to one. The functions do not normalize inputs or loop over samples.
-- Added a reproducible directional gradient test with seed 42 and a generated plot in `results/softmax_gradient_check.png`. The direction includes the bias weights. Halving the step approximately halves the loss change and quarters the first-order Taylor remainder, as expected. The plot is generated locally and ignored by Git; its script is tracked.
+- Added a reproducible directional gradient test with seed 42 and a generated plot in `results/gradient_check/softmax_gradient_check.png`. The direction includes the bias weights. Halving the step approximately halves the loss change and quarters the first-order Taylor remainder, as expected. The plot is generated locally and ignored by Git; its script is tracked.
 - Three unit checks passed: a hand-computed loss and gradient including bias, finite results with extreme logits, and central-difference checks of every weight. A smoke check on the first 100 training samples of each supplied dataset produced the expected uniform-class loss `log(number of classes)` at zero weights.
 
 - Changed the gradient-test plot to the notes' format (section 2.10.1): ε_k = 0.1·0.5^k for k = 1..8, both errors on a semilogy plot against k. The zero-order error halves and the first-order error quarters at each step. The direction is still normalized and includes the bias row; the inner product with the gradient is trace(dᵀG) (section 2.10.5).
@@ -48,9 +50,9 @@ Two fresh inspection runs both exited successfully and produced identical output
 ## 2026-11-22: Adam optimizer
 
 - Pulled the user's gradient-test graph changes from `origin/main` before starting; retained the updated plot and its notes format.
-- Added `optimizer.py`: `Adam.step` maintains exponential averages of the gradient and squared gradient, applies bias correction, and updates one weight array. `minimize` shuffles column-oriented samples each epoch, uses every mini-batch including a smaller final batch, and evaluates full-data loss before training and after each epoch. It accepts the existing softmax objective interface and creates fresh optimizer state on each call.
+- Added `../shared/optimizer.py`: `Adam.step` maintains exponential averages of the gradient and squared gradient, applies bias correction, and updates one weight array. `minimize` shuffles column-oriented samples each epoch, uses every mini-batch including a smaller final batch, and evaluates full-data loss before training and after each epoch. It accepts the existing softmax objective interface and creates fresh optimizer state on each call.
 - Adam was chosen as requested. Its coordinate-specific adaptive updates can make tuning easier, but it stores two extra arrays and its learning rate still needs tuning. The default learning rate is 0.01; beta1=0.9, beta2=0.999, epsilon=1e-8. Full-data loss each epoch makes progress easy to inspect but adds computation; it is not used in the update. The optimizer operates on one weight array; multi-layer models can later extend this interface if needed.
-- Added a seeded synthetic least-squares experiment and compared against `numpy.linalg.lstsq`. With 200 samples, batch size 20, and 150 epochs, loss fell from 0.57937783 to 0.00471653; the direct solution's loss was 0.00469126. The gap is expected because mini-batch gradients remain noisy with a constant learning rate. The plot is generated at `results/adam_least_squares.png` and is not tracked.
+- Added a seeded synthetic least-squares experiment and compared against `numpy.linalg.lstsq`. With 200 samples, batch size 20, and 150 epochs, loss fell from 0.57937783 to 0.00471653; the direct solution's loss was 0.00469126. The gap is expected because mini-batch gradients remain noisy with a constant learning rate. The plot is generated at `results/least_squares/adam_least_squares.png` and is not tracked.
 - Verification covers hand-calculated bias-corrected Adam steps, convergence and seeded reproducibility, complete mini-batch coverage, compatibility with softmax, existing softmax checks, and the pulled gradient-test script.
 
 ## 2026-11-28: classification experiments and Adam plot
@@ -107,7 +109,7 @@ Two fresh inspection runs both exited successfully and produced identical output
 
 ## 2026-11-28: selected halving for classification
 
-- The user selected halving every 10 epochs after reviewing the comparison. Classification now uses the initial rate for epochs 1–10, half for 11–20, a quarter for 21–30, and so on. `halving_rate` in `optimizer.py` is the single implementation of this schedule; the classification trial and historical decay experiment both use it. Adam's moment estimates are preserved across rate changes.
+- The user selected halving every 10 epochs after reviewing the comparison. Classification now uses the initial rate for epochs 1–10, half for 11–20, a quarter for 21–30, and so on. `halving_rate` in `../shared/optimizer.py` is the single implementation of this schedule; the classification trial and historical decay experiment both use it. Adam's moment estimates are preserved across rate changes.
 - Decision history for the report: initial experiments used a constant learning rate and showed large epoch-to-epoch fluctuations, especially on SwissRoll. Halving reduced late fluctuations in three-seed comparisons. Inverse-time decay was evaluated as an alternative with a classical SGD step-size property, but had larger observed late fluctuations under the tested settings. The user chose halving for this finite project. The alternative is retained only in the historical comparison experiment so its graphs can be reproduced; it is not used by classification training.
 - Re-ran the classification grid with halving and stored its results separately at `results/softmax_classification_halving/`, preserving constant-rate results. The selected validation-accuracy peaks were SwissRoll 57.62% (initial rate 0.05, batch 128, epoch 12) and GMM 51.46% (initial rate 0.05, batch 128, epoch 13). These are validation-selected peaks from one seed, not independent test scores. GMM's smallest-rate batch-512 run hit the 120-epoch cap, so it should not be assumed converged.
 - The comparison script now compares initial rates with halving and writes to a separate default output directory, so previous constant-rate reports are not overwritten. Existing constant-rate Adam behavior remains available to the least-squares and historical diagnostic experiments; the chosen classification path uses halving.
@@ -115,14 +117,14 @@ Two fresh inspection runs both exited successfully and produced identical output
 
 ## 2026-12-02 · Frontal-check preparation
 
-- Created [the ten-page Part I study guide](output/pdf/frontal-check-guide.pdf) for the oral check. It follows a training batch through the code, uses one two-class prediction to explain loss and gradients, and uses two Adam updates to explain why bias correction continues after the first batch.
+- Created [the ten-page Part I study guide](guides/frontal-check-guide.pdf) for the oral check. It follows a training batch through the code, uses one two-class prediction to explain loss and gradients, and uses two Adam updates to explain why bias correction continues after the first batch.
 - Used the saved gradient-test, least-squares, classification and SwissRoll figures so the team can rehearse against the actual experiments. The ten-page limit favors worked examples and explanations of the design trade-offs over algebraic derivations. The guide distinguishes checkpoint selection from stopping and compares the linear model's limits with the effect of the learning-rate schedule.
 - Verified the worked example with `loss_and_gradient`, recomputed the selected training and validation metrics from both saved checkpoints, and checked the decay comparison against the recorded trials. Confirmed the PDF has ten searchable, bookmarked pages and visually reviewed each rendered page.
-- Added a [Hebrew edition of the frontal-check guide](output/pdf/frontal-check-guide-he.pdf). The explanations, tables, chart axes and legends are in Hebrew. Code identifiers retain their spelling so the team can find each function during rehearsal. The figures use the original experiment routines and saved classification histories. Checked right-to-left layout, signs and decimals, searchable Hebrew text, and navigation across all ten pages.
+- Added a [Hebrew edition of the frontal-check guide](guides/frontal-check-guide-he.pdf). The explanations, tables, chart axes and legends are in Hebrew. Code identifiers retain their spelling so the team can find each function during rehearsal. The figures use the original experiment routines and saved classification histories. Checked right-to-left layout, signs and decimals, searchable Hebrew text, and navigation across all ten pages.
 
 ## 2026-12-05 · Lecture follow-up on SGD and Adam epsilon
 
-- Added plain mini-batch SGD alongside Adam in `optimizer.py`. SGD subtracts the learning rate times the current batch gradient and stores no moments. Adam rescales each coordinate using its gradient history. Sharing the batch loop, halving schedule and epoch callback keeps the comparison focused on how the weights are updated.
+- Added plain mini-batch SGD alongside Adam in `../shared/optimizer.py`. SGD subtracts the learning rate times the current batch gradient and stores no moments. Adam rescales each coordinate using its gradient history. Sharing the batch loop, halving schedule and epoch callback keeps the comparison focused on how the weights are updated.
 - The classification command accepts `--optimizer sgd` or `--epsilon 0.1` for Adam. The latter changes the positive offset in Adam's denominator. It reduces a step most when that coordinate's typical gradient magnitude is small, which can damp fluctuations or slow useful progress. The gradient-check perturbation is a separate parameter.
 - Repeated the original six-setting grid for each new option, with seed 42 and the existing validation selection and stopping rules. Stored the selected weights, full training/validation histories and plots in `results/softmax_sgd_halving/` and `results/softmax_adam_epsilon_0.1_halving/`. Earlier Adam results use epsilon 1e-8.
 
@@ -133,7 +135,7 @@ Two fresh inspection runs both exited successfully and produced identical output
 | Plain SGD | 56.50% | 50.29% |
 
 - To distinguish a high checkpoint from sustained performance, `experiments/compare_optimizers.py` uses batch 128, raw column-oriented inputs, zero weights, five paired shuffle seeds (42–46) and 30 epochs. All settings halve the starting rate every ten epochs. Adam starts at 0.05 with epsilon 1e-8, 0.0001, 0.01 or 0.1. SGD starts at 0.05 or 0.5 because the same rate gives different update sizes with and without Adam's rescaling. Per-seed checkpoint and late-window statistics and plots of epoch means are in `results/optimizer_comparison/`.
-- Verified SGD against the same direct least-squares solution as Adam. After 150 epochs at constant rate 0.01, SGD's distance to the solution was 0.0000922 and its loss gap was 4.26e-9. At 0.003 the distance was 0.01518. The smaller rate was slower on this problem. See `results/sgd_least_squares.png`. All 15 tests passed, including hand-calculated scheduled SGD and increased-epsilon Adam updates.
+- Verified SGD against the same direct least-squares solution as Adam. After 150 epochs at constant rate 0.01, SGD's distance to the solution was 0.0000922 and its loss gap was 4.26e-9. At 0.003 the distance was 0.01518. The smaller rate was slower on this problem. See `results/least_squares/sgd_least_squares.png`. All 15 tests passed, including hand-calculated scheduled SGD and increased-epsilon Adam updates.
 
 ### Average validation performance over epochs 21–30 and five seeds
 

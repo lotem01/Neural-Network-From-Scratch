@@ -1,16 +1,17 @@
 """Check loss sensitivity and compare constant versus decaying Adam rates."""
 
 import csv
-from pathlib import Path
 
 import matplotlib.pyplot as plt
 import numpy as np
 from scipy.io import loadmat
 
-from experiments.batch_size_diagnostics import reference_solution
-from experiments.softmax_classification import accuracy
-from optimizer import BASELINE_EPSILON, halving_rate, minimize
-from softmax import add_bias, loss_and_gradient
+from part1 import RESULTS_DIR
+from part1.experiments.batch_size_diagnostics import reference_solution
+from part1.experiments.softmax_classification import accuracy
+from shared import DATA_DIR
+from shared.optimizer import BASELINE_EPSILON, halving_rate, minimize
+from shared.softmax import add_bias, loss_and_gradient
 
 
 DATASETS = {"SwissRoll": "SwissRollData.mat", "GMM": "GMMData.mat"}
@@ -44,12 +45,12 @@ def run_schedule(train_x, train_y, val_x, val_y, seed, schedule):
 
 
 def main():
-    output = Path("results/learning_rate_decay")
+    output = RESULTS_DIR / "learning_rate_decay"
     output.mkdir(parents=True, exist_ok=True)
     trial_rows = []
     sensitivity_rows = []
     for name, filename in DATASETS.items():
-        data = loadmat(Path("data") / filename)
+        data = loadmat(DATA_DIR / filename)
         train_x, train_y = add_bias(data["Yt"]), data["Ct"]
         val_x, val_y = add_bias(data["Yv"]), data["Cv"]
         reference, result = reference_solution(train_x, train_y)

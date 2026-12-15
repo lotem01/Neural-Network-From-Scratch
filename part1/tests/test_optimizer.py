@@ -2,9 +2,9 @@ import unittest
 
 import numpy as np
 
-from experiments.least_squares_adam import least_squares
-from optimizer import Adam, halving_rate, minimize
-from softmax import add_bias, loss_and_gradient
+from part1.experiments.least_squares_adam import least_squares
+from shared.optimizer import Adam, halving_rate, minimize
+from shared.softmax import add_bias, loss_and_gradient
 
 
 class OptimizerChoiceTests(unittest.TestCase):

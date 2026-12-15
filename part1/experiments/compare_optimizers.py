@@ -3,15 +3,16 @@
 import argparse
 import csv
 from itertools import cycle
-from pathlib import Path
 
 import matplotlib.pyplot as plt
 import numpy as np
 from scipy.io import loadmat
 
-from experiments.softmax_classification import DATASETS, run_trial
-from optimizer import ADAM_EPSILON, BASELINE_EPSILON
-from softmax import add_bias
+from part1 import RESULTS_DIR
+from part1.experiments.softmax_classification import DATASETS, run_trial
+from shared import DATA_DIR
+from shared.optimizer import ADAM_EPSILON, BASELINE_EPSILON
+from shared.softmax import add_bias
 
 
 # Method, starting learning rate, Adam epsilon.
@@ -52,11 +53,11 @@ def main():
         earlier = [("adam", 0.05, eps) for eps in (BASELINE_EPSILON, 0.0001, 0.01)]
         settings = earlier + SETTINGS
 
-    output = Path("results/optimizer_comparison")
+    output = RESULTS_DIR / "optimizer_comparison"
     output.mkdir(parents=True, exist_ok=True)
     rows = []
     for name, filename in DATASETS.items():
-        data = loadmat(Path("data") / filename)
+        data = loadmat(DATA_DIR / filename)
         train_x, train_y = add_bias(data["Yt"]), data["Ct"]
         val_x, val_y = add_bias(data["Yv"]), data["Cv"]
         epsilon_curves = []

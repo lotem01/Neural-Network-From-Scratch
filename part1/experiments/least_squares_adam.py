@@ -1,11 +1,11 @@
 """Verify Adam or plain SGD on the same synthetic least-squares problem."""
 
 import argparse
-from pathlib import Path
 
 import numpy as np
 
-from optimizer import ADAM_EPSILON, minimize
+from part1 import RESULTS_DIR
+from shared.optimizer import ADAM_EPSILON, minimize
 
 
 def least_squares(weights, features, targets):
@@ -67,7 +67,7 @@ def main():
     fig.legend(*axes[0].get_legend_handles_labels(), loc="lower center", ncol=4, frameon=False)
     fig.suptitle(f"{method_name} · least squares on {sample_count} noisy samples · constant learning rates")
     fig.tight_layout(rect=(0, 0.09, 1, 1))
-    output = Path(f"results/{args.optimizer}_least_squares.png")
+    output = RESULTS_DIR / "least_squares" / f"{args.optimizer}_least_squares.png"
     output.parent.mkdir(parents=True, exist_ok=True)
     fig.savefig(output, dpi=160)
     plt.close(fig)

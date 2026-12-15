@@ -1,12 +1,13 @@
 import argparse
 import csv
-from pathlib import Path
 
 import numpy as np
 from scipy.io import loadmat
 
-from optimizer import ADAM_EPSILON, BASELINE_EPSILON, halving_rate, minimize
-from softmax import add_bias, loss_and_gradient
+from part1 import RESULTS_DIR
+from shared import DATA_DIR
+from shared.optimizer import ADAM_EPSILON, BASELINE_EPSILON, halving_rate, minimize
+from shared.softmax import add_bias, loss_and_gradient
 
 
 DATASETS = {"SwissRoll": "SwissRollData.mat", "GMM": "GMMData.mat"}
@@ -91,17 +92,17 @@ def main():
 
     settings = {"optimizer": args.optimizer}
     if args.optimizer == "sgd":
-        output = Path("results/softmax_sgd_halving")
+        output = RESULTS_DIR / "softmax_sgd_halving"
     else:
         epsilon = ADAM_EPSILON if args.epsilon is None else args.epsilon
         settings["epsilon"] = epsilon
-        output = Path(f"results/softmax_adam_epsilon_{epsilon}_halving")
+        output = RESULTS_DIR / f"softmax_adam_epsilon_{epsilon}_halving"
         if epsilon == BASELINE_EPSILON:
-            output = Path("results/softmax_classification_halving")
+            output = RESULTS_DIR / "softmax_classification_halving"
     output.mkdir(parents=True, exist_ok=True)
     summary = []
     for name, filename in DATASETS.items():
-        data = loadmat(Path("data") / filename)
+        data = loadmat(DATA_DIR / filename)
         train_x, train_y = add_bias(data["Yt"]), data["Ct"]
         val_x, val_y = add_bias(data["Yv"]), data["Cv"]
         best_trial = None

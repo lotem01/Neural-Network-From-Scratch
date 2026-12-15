@@ -1,16 +1,17 @@
 """Compare halving and inverse-time decay without changing the training setup."""
 
 import csv
-from pathlib import Path
 
 import matplotlib.pyplot as plt
 import numpy as np
 from scipy.io import loadmat
 
-from experiments.learning_rate_decay import (
+from part1 import RESULTS_DIR
+from part1.experiments.learning_rate_decay import (
     BATCH_SIZE, DATASETS, EPOCHS, INITIAL_RATE, SEEDS, decay, run_schedule,
 )
-from softmax import add_bias
+from shared import DATA_DIR
+from shared.softmax import add_bias
 
 
 def inverse_time(epoch):
@@ -19,13 +20,13 @@ def inverse_time(epoch):
 
 
 def main():
-    output = Path("results/decay_schedule_comparison")
+    output = RESULTS_DIR / "decay_schedule_comparison"
     output.mkdir(parents=True, exist_ok=True)
     rows = []
     schedules = (("Halving", decay), ("Inverse-time", inverse_time))
     colors = {"Halving": "tab:blue", "Inverse-time": "tab:orange"}
     for name, filename in DATASETS.items():
-        data = loadmat(Path("data") / filename)
+        data = loadmat(DATA_DIR / filename)
         train_x, train_y = add_bias(data["Yt"]), data["Ct"]
         val_x, val_y = add_bias(data["Yv"]), data["Cv"]
         fig, axes = plt.subplots(1, 2, figsize=(11, 4))

@@ -2,7 +2,7 @@ import unittest
 
 import numpy as np
 
-from softmax import add_bias, loss_and_gradient
+from shared.softmax import add_bias, loss_and_gradient
 
 
 class SoftmaxTests(unittest.TestCase):

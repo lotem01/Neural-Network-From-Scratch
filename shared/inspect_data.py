@@ -1,13 +1,12 @@
 """Inspect the supplied MATLAB datasets without changing them."""
 
-from pathlib import Path
 import sys
 
 import numpy as np
 from scipy.io import loadmat
 
+from shared import DATA_DIR
 
-DATA_DIR = Path(__file__).resolve().parents[1] / "data"
 DATASETS = ("SwissRollData.mat", "PeaksData.mat", "GMMData.mat")
 EXPECTED = {"Yt", "Ct", "Yv", "Cv"}
 

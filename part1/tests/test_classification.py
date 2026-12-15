@@ -3,9 +3,9 @@ from unittest.mock import patch
 
 import numpy as np
 
-from experiments.softmax_classification import accuracy, run_trial
-from optimizer import minimize
-from softmax import add_bias
+from part1.experiments.softmax_classification import accuracy, run_trial
+from shared.optimizer import minimize
+from shared.softmax import add_bias
 
 
 class ClassificationTests(unittest.TestCase):
@@ -26,7 +26,7 @@ class ClassificationTests(unittest.TestCase):
     def test_classification_uses_halving_schedule(self):
         features = add_bias(np.array([[-1.0, 1.0]]))
         targets = np.array([[1, 0], [0, 1]])
-        with patch("experiments.softmax_classification.minimize", wraps=minimize) as training:
+        with patch("part1.experiments.softmax_classification.minimize", wraps=minimize) as training:
             run_trial(features, targets, features, targets, 0.02, 2)
         schedule = training.call_args.kwargs["learning_rate_schedule"]
         self.assertAlmostEqual(schedule(1), 0.02)

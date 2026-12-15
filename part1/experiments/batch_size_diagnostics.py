@@ -1,7 +1,6 @@
 """Compare batch sizes and inspect SwissRoll and GMM."""
 
 import csv
-from pathlib import Path
 
 import matplotlib.pyplot as plt
 import numpy as np
@@ -9,9 +8,11 @@ from scipy.io import loadmat
 from scipy.optimize import minimize as scipy_minimize
 from scipy.spatial import cKDTree
 
-from experiments.softmax_classification import accuracy
-from optimizer import BASELINE_EPSILON, minimize
-from softmax import add_bias, loss_and_gradient
+from part1 import RESULTS_DIR
+from part1.experiments.softmax_classification import accuracy
+from shared import DATA_DIR
+from shared.optimizer import BASELINE_EPSILON, minimize
+from shared.softmax import add_bias, loss_and_gradient
 
 
 DATASETS = {"SwissRoll": "SwissRollData.mat", "GMM": "GMMData.mat"}
@@ -54,12 +55,12 @@ def plot_data(data, name, output):
 
 
 def main():
-    output = Path("results/batch_size_diagnostics")
+    output = RESULTS_DIR / "batch_size_diagnostics"
     output.mkdir(parents=True, exist_ok=True)
     rows = []
     gradient_rows = []
     for name, filename in DATASETS.items():
-        data = loadmat(Path("data") / filename)
+        data = loadmat(DATA_DIR / filename)
         train_x, train_y = add_bias(data["Yt"]), data["Ct"]
         val_x, val_y = add_bias(data["Yv"]), data["Cv"]
         reference, result = reference_solution(train_x, train_y)

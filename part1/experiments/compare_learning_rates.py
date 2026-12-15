@@ -8,9 +8,11 @@ import matplotlib.pyplot as plt
 import numpy as np
 from scipy.io import loadmat
 
-from experiments.softmax_classification import BATCH_SIZES, DATASETS, SEED, run_trial, write_plot
-from optimizer import BASELINE_EPSILON
-from softmax import add_bias
+from part1 import RESULTS_DIR
+from part1.experiments.softmax_classification import BATCH_SIZES, DATASETS, SEED, run_trial, write_plot
+from shared import DATA_DIR
+from shared.optimizer import BASELINE_EPSILON
+from shared.softmax import add_bias
 
 
 LEARNING_RATES = (0.05, 0.1, 0.3, 0.5)
@@ -21,7 +23,7 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--rates", type=float, nargs="+", default=LEARNING_RATES,
                         help="Learning rates to compare")
-    parser.add_argument("--output", type=Path, default=Path("results/learning_rate_comparison_halving"),
+    parser.add_argument("--output", type=Path, default=RESULTS_DIR / "learning_rate_comparison_halving",
                         help="Directory for plots and trial results")
     args = parser.parse_args()
     if any(rate <= 0 or not np.isfinite(rate) for rate in args.rates):
@@ -30,7 +32,7 @@ def main():
     output.mkdir(parents=True, exist_ok=True)
     rows = []
     for name, filename in DATASETS.items():
-        data = loadmat(Path("data") / filename)
+        data = loadmat(DATA_DIR / filename)
         train_x, train_y = add_bias(data["Yt"]), data["Ct"]
         val_x, val_y = add_bias(data["Yv"]), data["Cv"]
         print(f"\n{name}", flush=True)

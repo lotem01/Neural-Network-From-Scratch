@@ -1,9 +1,8 @@
-from pathlib import Path
-
 import matplotlib.pyplot as plt
 import numpy as np
 
-from softmax import add_bias, loss_and_gradient
+from part1 import RESULTS_DIR
+from shared.softmax import add_bias, loss_and_gradient
 
 
 def main():
@@ -40,7 +39,7 @@ def main():
     plt.legend()
     plt.grid(True, which="both", alpha=0.3)
     plt.tight_layout()
-    output = Path("results/softmax_gradient_check.png")
+    output = RESULTS_DIR / "gradient_check" / "softmax_gradient_check.png"
     output.parent.mkdir(parents=True, exist_ok=True)
     plt.savefig(output, dpi=160)
     plt.close()
