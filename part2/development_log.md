@@ -35,7 +35,7 @@ The bias stays separate so we can test its derivative independently. A flat bias
 
 ### Backward pass
 
-Given an upstream derivative $G=\partial L/\partial Y$, the chain rule first gives $D=G\odot(1-Y^2)$, where the square and product are elementwise. Then `dense_backward(x, weights, output, upstream)` returns the following derivatives in order.
+Given the output gradient $G=\partial L/\partial Y$, the chain rule first gives $D=G\odot(1-Y^2)$, where the square and product are elementwise. Then `dense_backward(x, weights, output, output_gradient)` returns the following derivatives in order.
 
 $$
 \frac{\partial L}{\partial X}=W^T D, \qquad
@@ -53,7 +53,7 @@ Every sample uses the same bias, so its contributions add up. The bias gradient 
 
 ### Verification
 
-The [Jacobian experiment](experiments/jacobian_check.py) uses seed 42, three inputs, four outputs and eight samples. For each argument $a$ in $X,W,b$, hold the other two fixed. Choose a unit direction $d$ and project the output change onto a fixed upstream matrix $G$ using the sum of elementwise products.
+The [Jacobian experiment](experiments/jacobian_check.py) uses seed 42, three inputs, four outputs and eight samples. For each argument $a$ in $X,W,b$, hold the other two fixed. Choose a unit direction $d$ and project the output change onto a fixed output gradient $G$ using the sum of elementwise products.
 
 $$
 \Delta = \langle G, f(a+\epsilon d)-f(a)\rangle, \qquad
@@ -93,7 +93,7 @@ Task 1 is ready for review. Task 2 will introduce the residual block and its ski
 
 We ran this example through the Task 1 functions. With $x=2$, $w=0.5$ and $b=0$, the forward pass gives $z=wx+b=1$ and $y=\tanh(1)\approx0.7616$. For illustration, use target 1 and squared loss $L=(y-1)^2/2$. The project classifier uses softmax cross-entropy.
 
-The upstream derivative is $y-1\approx-0.2384$. Multiplying by the local slope $1-y^2\approx0.4200$ gives $\partial L/\partial z\approx-0.1001$. Multiplying this by $x$ gives the weight derivative $-0.2002$, multiplying by $w$ gives the input derivative $-0.0501$, and the bias derivative is $-0.1001$.
+The derivative of the loss with respect to the output is $y-1\approx-0.2384$. Multiplying by the local slope $1-y^2\approx0.4200$ gives $\partial L/\partial z\approx-0.1001$. Multiplying this by $x$ gives the weight derivative $-0.2002$, multiplying by $w$ gives the input derivative $-0.0501$, and the bias derivative is $-0.1001$.
 
 One illustrative SGD step with learning rate 0.1 increases the weight to 0.5200 and bias to 0.0100. The next forward pass gives 0.7818, closer to the target. The loss falls from 0.0284 to 0.0238.
 
@@ -133,3 +133,78 @@ Softmax itself has a Jacobian. Combining it with cross-entropy simplifies the de
 The trade-off is a change in module paths. Run commands from the repository root using the examples in the [README](../README.md). Default paths now resolve relative to each package, so the two assignments write to separate results folders. The explicit learning-rate comparison output option still accepts a caller-supplied path.
 
 All 20 tests passed after the move. The inspection tool validated the three datasets, and all nine experiment modules imported successfully. We regenerated the softmax gradient plot, both least-squares plots and the dense layer Jacobian plot in a temporary directory. All four matched the stored images byte for byte. A sandbox permission error interrupted the first temporary run, which succeeded on retry. We kept the saved training runs intact.
+
+## 2026-12-20 — Task 2.1, understanding residual blocks
+
+**What does a skip connection do?** The input follows two paths. One passes it through unchanged. The other computes a learned correction $F(X)$. Adding the two gives $Y=X+F(X)$. A block can preserve its input exactly by learning a zero correction.
+
+For Task 2 we chose $H=\tanh(W_1X+b_1)$ and $F(X)=W_2H+b_2$. We can reuse the Task 1 dense layer for $H$. Leaving the final sum unactivated preserves the direct path. The addition requires matching input and output shapes. For the previous example with 3 features, 8 samples and 4 hidden neurons, $W_1$ is 4 × 3 and $W_2$ is 3 × 4. The hidden layer produces 4 × 8 values and the correction returns to 3 × 8.
+
+**Why does this help backpropagation?** For an incoming gradient $G$, the input gradient is $G+J_F(X)^T G$. The first term comes directly from the skip path. It can carry gradient through a block when the tanh derivative is small. The two terms can also partially cancel, so the skip connection does not guarantee stable gradients.
+
+We checked a scalar example with $x=2$, $F(x)=0.1\tanh(x)$ and zero biases. The correction is 0.096403 and the output is 2.096403. The correction's derivative is 0.007065 and the full derivative is 1.007065. A centered difference with step 1e-5 agreed with the full derivative to within 1e-10.
+
+The next step is the forward pass. Setting $W_2=0$ and $b_2=0$ should give $Y=X$ for every input, which provides an exact test of the skip path.
+
+## 2026-12-20 — Task 2.2, residual forward pass
+
+Added `residual_forward(x, w1, b1, w2, b2)` in [layers.py](layers.py). It reuses `dense_forward` for the hidden activation, computes the correction with `w2 @ hidden + b2`, then adds the original input. The function returns only the output, consistent with the dense layer interface. The backward pass will need the hidden activation, which we can recompute from the input and first-layer parameters.
+
+We check that the second weight matrix maps back to the original feature count and that the second bias is a column. Otherwise NumPy could silently repeat one feature across the output or apply a different bias per sample.
+
+The [three new tests](tests/test_layers.py) verify a hand-calculated batch, an exact identity when the correction is zero, and rejection of unintended broadcasting. The scalar example from Step 2.1 produced 2.0964027580075815. All 23 project tests passed. To rerun only the new tests from the repository root, use `python -m unittest part2.tests.test_layers.ResidualForwardTests -v` in the project environment.
+
+Next is Step 2.3, deriving and implementing the backward pass through both paths.
+
+## 2026-12-20 — Task 2.3–2.6, residual backpropagation and verification
+
+### How do the two paths contribute to the gradient?
+
+For $Y=X+W_2H+b_2$ with $H=\tanh(W_1X+b_1)$, the incoming gradient $G=\partial L/\partial Y$ goes to both terms in the addition. The identity path contributes $G$ to the input gradient. The correction path first propagates through the second weight matrix, then through tanh. Let $D=(W_2^T G)\odot(1-H^2)$.
+
+| Returned derivative | Formula |
+| --- | --- |
+| Input | $G+W_1^T D$ |
+| First weights | $DX^T$ |
+| First bias | $\sum_i D_{:,i}$ |
+| Second weights | $GH^T$ |
+| Second bias | $\sum_i G_{:,i}$ |
+
+The sums run over sample columns. The [backward pass](layers.py) returns the five derivatives in the order of the forward arguments. It recomputes the hidden activation and reuses the dense backward pass. This costs one extra matrix multiplication and tanh evaluation per backward pass, while keeping the forward interface simple. The output gradient must have the same shape as the block output to prevent accidental broadcasting.
+
+### Tests and results
+
+The [tests](tests/test_layers.py) include a hand calculation through both paths. With zero second weights, the input gradient equals the incoming gradient exactly and the first weight and bias gradients vanish. The second weights and bias can still receive a gradient. We also checked every coordinate against central differences for a single sample with two hidden neurons and a batch of five with four hidden neurons. The step was 1e-5 with relative tolerance 1e-6 and absolute tolerance 1e-9.
+
+The [direct Jacobian transpose experiment](experiments/jacobian_check.py) uses seed 42, three input features, four hidden neurons and eight samples. We perturb one argument at a time using the Task 1 step sequence.
+
+| Variable | First-order error at k = 1 | First-order error at k = 8 |
+| --- | ---: | ---: |
+| Input X | 2.3890e-5 | 1.4804e-9 |
+| Weights W1 | 1.1192e-4 | 6.7352e-9 |
+| Bias b1 | 3.7359e-4 | 2.3905e-8 |
+| Weights W2 | 2.2204e-16 | 1.7545e-16 |
+| Bias b2 | 6.9389e-17 | 6.1257e-17 |
+
+**Why do the last two plots look different?** When only $W_2$ or $b_2$ changes, $H$ stays fixed. For instance, adding $\epsilon d$ to $W_2$ changes the output by exactly $\epsilon dH$. There is no quadratic term, so the first-order remainder fluctuates around zero due to rounding. Its largest observed magnitude across both variables was about 4.01e-16. The test uses an absolute limit of 1e-13 for these two remainders. For the other three variables it checks that the remainder roughly quarters. The zero-order error roughly halves for all five. Each ratio check allows 5% relative error.
+
+![Five residual block Jacobian transpose checks](results/residual_jacobian_check.png)
+
+Run the following commands from the repository root in the project environment.
+
+~~~powershell
+python -m unittest discover -v
+python -m part2.experiments.jacobian_check
+~~~
+
+All 28 tests passed, including eight residual block tests. Regenerating both figures left the standard layer plot unchanged. Task 2 is complete. Task 3 will connect the layers to the softmax loss.
+
+## 2026-12-20 — Naming the gradient in the backward pass
+
+We chose `output_gradient` for the gradient of the loss with respect to a layer's output, $G=\partial L/\partial Y$. This makes the distinction between `output` (the values computed in the forward pass) and `output_gradient` (how sensitive the loss is to those values) explicit. Both backward functions, the Jacobian checks and the tests use the same name. The argument order and calculations are unchanged.
+
+### What does the output gradient contain?
+
+Each entry $G_{ij}=\partial L/\partial Y_{ij}$ describes the sensitivity of the scalar loss to output feature $i$ of sample $j$. In the residual check, both matrices have three rows and eight columns. With seed 42 the first sample has output approximately [0.009, -0.030, 0.353] and gradient [-0.639, 0.586, -1.133].
+
+The isolated test draws a fixed random $G$ to stand in for a gradient from the next layer. It is exactly the derivative of the test objective $s(Y)=\sum_{i,j} G_{ij}Y_{ij}$. Increasing just the first output of the first sample by 0.01 changes this score by about -0.00639. During training, backpropagation computes $G$ from the actual loss through the later layers. For a small change to one entry, the same multiplication gives a first-order estimate of the loss change.

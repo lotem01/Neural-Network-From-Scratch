@@ -4,7 +4,7 @@ A NumPy implementation of classification models, from softmax regression to neur
 
 | Directory | Contents |
 | --- | --- |
-| [part2](part2/) | [Standard layer](part2/layers.py), [experiments](part2/experiments/), [tests](part2/tests/), [plots](part2/results/) and the [development log](part2/development_log.md) |
+| [part2](part2/) | [Standard and residual layers](part2/layers.py), [experiments](part2/experiments/), [tests](part2/tests/), [plots](part2/results/) and the [development log](part2/development_log.md) |
 | [part1](part1/README.md) | Experiment index, softmax and optimizer tests, figures, trial results, checkpoints and study guides |
 | [shared](shared/) | [Softmax loss](shared/softmax.py), [Adam and SGD](shared/optimizer.py) and [dataset inspection](shared/inspect_data.py) |
 | [data](data/) | SwissRoll, Peaks and GMM training and validation data |
@@ -31,16 +31,16 @@ Run these commands from the repository root. The first command checks the datase
 .\.venv\Scripts\python.exe -m unittest discover -v
 ```
 
-## Part 2 | Standard layer
+## Part 2 | Standard layer and residual block
 
-[Task 1](part2/development_log.md) implements the forward and backward passes of a fully connected tanh layer. Run just its tests and generate the Jacobian transpose plots with the following commands.
+Task 1 implements a fully connected tanh layer. Task 2 reuses it inside a residual block with an identity skip connection. The [development log](part2/development_log.md) explains both backward passes. Run the Part 2 tests and regenerate both Jacobian transpose figures from the repository root.
 
 ```powershell
 .\.venv\Scripts\python.exe -m unittest discover -s part2/tests -v
 .\.venv\Scripts\python.exe -m part2.experiments.jacobian_check
 ```
 
-The [three plots](part2/results/dense_jacobian_check.png) check inputs, weights and biases independently. As the step halves, the zero-order error should roughly halve and the first-order error should roughly quarter.
+The [standard layer plots](part2/results/dense_jacobian_check.png) check the input, weights and bias. The [residual block plots](part2/results/residual_jacobian_check.png) check the input, both weight matrices and both biases. Halving the step should roughly halve the zero-order error and quarter the first-order error for nonlinear dependencies. The residual block is affine in W2 and b2, so their first-order errors are already at rounding precision.
 
 ## Part 1 | Softmax regression
 
