@@ -208,3 +208,110 @@ We chose `output_gradient` for the gradient of the loss with respect to a layer'
 Each entry $G_{ij}=\partial L/\partial Y_{ij}$ describes the sensitivity of the scalar loss to output feature $i$ of sample $j$. In the residual check, both matrices have three rows and eight columns. With seed 42 the first sample has output approximately [0.009, -0.030, 0.353] and gradient [-0.639, 0.586, -1.133].
 
 The isolated test draws a fixed random $G$ to stand in for a gradient from the next layer. It is exactly the derivative of the test objective $s(Y)=\sum_{i,j} G_{ij}Y_{ij}$. Increasing just the first output of the first sample by 0.01 changes this score by about -0.00639. During training, backpropagation computes $G$ from the actual loss through the later layers. For a small change to one entry, the same multiplication gives a first-order estimate of the loss change.
+
+## 2026-12-20 — Task 3 discussion before implementation
+
+**What remains when each layer already passes its own tests?** We need to connect a configurable sequence of layers to the Part 1 classifier, propagate the actual mean loss gradient through the sequence, and verify all parameters together. A layer can pass in isolation even if the network passes it the wrong activation or stores its gradient in the wrong position.
+
+For example, eight SwissRoll points form a 2 × 8 batch. A dense layer produces 4 × 8 features. A second dense layer or a residual block can preserve that shape. The classifier appends one bias row and produces 2 × 8 probabilities, then the labels give one mean cross-entropy loss.
+
+The [softmax routine](../shared/softmax.py) currently returns the loss and weight gradient. Step 3.1 will also compute the gradient with respect to the last hidden features while preserving the existing Part 1 calls. With the bias in the last weight row, the required gradient is $W_{\mathrm{out}}[:-1,:](P-C)/m$. This supplies the last hidden layer's `output_gradient`. Each layer then passes its input gradient to the previous layer.
+
+We plan to keep the forward activations and pack all weights and biases in a fixed order for the [optimizer](../shared/optimizer.py). The gradients must use the same order. We will check both architectures at multiple depths by perturbing all parameters together and plotting the scalar loss change and first-order remainder. The training experiments belong to Task 4.
+
+## 2026-12-20 — Task 3, complete neural networks
+
+### 3.1 — How does softmax supply the first output gradient?
+
+The [shared softmax module](../shared/softmax.py) now exposes stable log probabilities for prediction. Its original three-argument call still returns the loss and the gradient of the classifier weights. With `return_input_gradient=True`, a third result gives the gradient of the loss with respect to the supplied feature matrix.
+
+Let $A$ be the final hidden activations with a row of ones appended and $W$ the classifier weights. For scores $W^T A$, the score gradient is $E=(P-C)/m$. The gradients are $AE^T$ for the weights and $WE$ for the augmented features. We drop the last row of $WE$ because the corresponding feature is constant. The other rows become the final hidden layer's `output_gradient`. This is where the random matrix from the isolated layer checks is replaced by the derivative from the labels and predictions.
+
+### 3.2–3.5 — Architecture, initialization and propagation
+
+The [Network class](network.py) accepts a sequence of dense widths and an optional sequence of residual inner widths. If the sequences have lengths $d$ and $r$, the network has $L=d+r+1$ layers, counting softmax. Each residual block preserves its incoming width. An empty pair of sequences lets us compare directly against Part 1.
+
+We draw independent normal weights with mean zero and standard deviation 0.5 for the dense layers, residual blocks and classifier. All biases start at zero. The random seed defaults to 42. This matches the weight distribution used in the earlier layer checks.
+
+We pack arrays in row-major order, following the forward pass. A dense layer contributes $(W,b)$ and a residual block contributes $(W_1,b_1,W_2,b_2)$. The classifier comes last, including its final bias row. The flat vector fits the existing Adam and SGD interface. Unpacking produces views, so modifying a view changes the vector. We check shapes and test a round trip with unique values to catch ordering errors.
+
+The forward pass keeps each layer's input and output for that batch. Backpropagation visits the layers in reverse, passing each input gradient to the preceding layer. The gradients are stored by layer index before packing in forward order. Keeping activations uses memory proportional to the batch size and the sum of layer widths. The residual block still recomputes its internal tanh values to keep its existing interface.
+
+### 3.6 — Does the complete gradient predict the loss change?
+
+The [gradient experiment](experiments/network_gradient_check.py) uses eight generated two-dimensional points, two classes, width four and seed 42. Each network receives a normalized random direction over every parameter, including all biases. For $k=1,\ldots,8$, set $\epsilon=0.1\cdot 2^{-k}$ and $\Delta=L(\theta+\epsilon d)-L(\theta)$, where $L$ here denotes mean loss. Compare $|\Delta|$ with $|\Delta-\epsilon\nabla L(\theta)^T d|$.
+
+| Hidden architecture | Parameters | Final first-order error | Last zero-order ratio | Last first-order ratio |
+| --- | ---: | ---: | ---: | ---: |
+| 2 dense | 42 | 1.041e-8 | 0.4999 | 0.2500 |
+| 4 dense | 82 | 4.535e-9 | 0.5024 | 0.2500 |
+| 1 dense and 1 residual | 62 | 7.047e-9 | 0.5001 | 0.2500 |
+| 1 dense and 3 residual | 142 | 1.058e-8 | 0.5001 | 0.2500 |
+
+![Full-network gradient checks at two depths](results/network_gradient_check.png)
+
+The last three step halvings met the 5% relative tolerance around 0.5 and 0.25. At larger steps, higher-order terms can still affect these ratios. The [CSV](results/network_gradient_check.csv) contains all 32 measurements. We independently checked every parameter of two small three-class networks by central differences, using nonzero biases and the predicted probability of the correct class to calculate the numerical loss.
+
+### 3.7–3.8 — Prediction and training checks
+
+The network returns one probability column per sample. Prediction takes the class with maximum probability in each column. Accuracy is the fraction matching the target classes.
+
+For the [optimizer integration test](tests/test_network_training.py), we used the four corners $(\pm1,\pm1)$, labeling opposite signs as class 1. We trained on all four examples per update for 150 epochs, starting each model from its seed 42 initialization. Adam used learning rate 0.05 and the shared epsilon of 0.1. SGD used learning rate 0.3.
+
+| Model | Optimizer | Initial loss | Final loss | Correct training predictions |
+| --- | --- | ---: | ---: | ---: |
+| Standard | Adam | 0.735166 | 0.011131 | 4/4 |
+| Standard | SGD | 0.735166 | 0.018501 | 4/4 |
+| Residual | Adam | 0.695353 | 0.001228 | 4/4 |
+| Residual | SGD | 0.695353 | 0.002854 | 4/4 |
+
+These four points confirm the networks can learn XOR. They provide no estimate of validation performance. A separate run with seven samples and batch size three verified reproducibility across shuffled batches, including the final one-sample batch.
+
+### Reproduction
+
+Run from the repository root with the project environment active.
+
+~~~powershell
+python -m unittest discover -v
+python -m part2.experiments.network_gradient_check
+~~~
+
+All 37 tests passed. We reviewed the four plots and verified the CSV against a second run. Task 4 will investigate the actual SwissRoll and GMM training and validation splits.
+
+### 2026-12-20 — Is Xavier initialization in our notes?
+
+We removed the original width-dependent initialization at the team's request. We found no Xavier or Glorot initialization rule in the available course materials. Backpropagation slide 26 discusses how weight size affects gradients. The Part 1 brief permits random weights for gradient tests. We chose a fixed standard deviation of 0.5 to match Tasks 1 and 2. The course does not prescribe that value. The simpler choice may need tuning for wider layers.
+
+We regenerated the Task 3 plots and measurements above. The four-layer standard network's first-order error exceeds its zero-order error at the largest step, then falls by approximately four per halving. All small-step ratio checks passed. At 100 epochs the standard network with SGD classified all four XOR points correctly but its loss of 0.048931 exceeded the threshold of 0.036758. We used 150 epochs for all four XOR runs and retained the original threshold of 5% of initial loss. The initialization test now checks the seeded normal draws and zero biases.
+
+### What do `__init__` and `initialize` do in `network.py`?
+
+We traced `model = Network(2, (4,), 2, residual_widths=(4,))`. Python calls `__init__` to validate the widths and record the shapes. The dense layer maps two features to four using 8 weights and 4 biases. The residual block keeps four features and uses two sets of 16 weights and 4 biases. The classifier stores 8 weights and 2 biases in a 5 × 2 matrix. The total is 12 + 40 + 10 = 62 trainable scalars, independent of batch size.
+
+`model.initialize(seed=42)` fills these shapes. The alternating shape entries pair each weight matrix with its bias column. The classifier keeps its last row at zero for the biases. The method returns a separate flat vector of length 62. Its first two values are approximately 0.152 and −0.520. The same model can generate another starting vector by changing the seed, which lets us test initializations while holding the architecture fixed.
+
+### Why initialize the softmax classifier?
+
+Softmax itself is a fixed function that converts scores into probabilities. The classifier first learns how to turn the last hidden features into one score per class. Each column of `classifier` contains that class's weights and a final bias. With four hidden features and two classes we need eight weights and two biases, even though the raw SwissRoll input has only two coordinates.
+
+We checked one example with features [1, 2], target [1, 0] and a zero classifier. Both probabilities were 0.5. The classifier weight gradients were nonzero, but the gradient reaching the hidden features was [0, 0] because it multiplies the score gradient by the classifier weights. Starting with zero weights can still work after the first update. We use random weights to let the hidden layers receive a learning signal from the first step, and keep biases at zero.
+
+## 2026-12-26 — Bias representation and initialization
+
+**Why do dense and residual layers use bias columns while the classifier uses a bias row?** Both compute the same weighted sum. A hidden layer uses one row of weights per neuron and adds a column of biases across all samples. Keeping the biases separate makes their Jacobian tests straightforward. The Part 1 classifier stores each class in a column, so its last row holds one bias per class. Appending a constant one to each sample multiplies each bias by one when the classifier transposes the matrix. This preserves the Part 1 interface. We verified that both layouts produced identical scores on two samples. For the first output of the first sample, both give 1 × 1 + 2 × 3 + 0.5 = 7.5.
+
+**Why start biases at zero?** Random weights already give neurons different starting points. Zero biases add no initial offset and remain trainable. The constant row of ones stays fixed. In a two-class example with equal probabilities and both labels in the first class, the mean bias gradient was [-0.5, 0.5]. An SGD step of size 0.1 would move the biases from [0, 0] to [0.05, -0.05]. The nonzero random biases in the isolated Jacobian tests are test inputs, separate from network initialization.
+
+## 2026-12-26 — How do `pack` and `unpack` work?
+
+The optimizer updates one vector. Each layer uses matrices and bias columns. We traced `Network(2, (4,), 2, residual_widths=(4,))` using the numbers 0 through 61 as position labels. The dense weights occupy `theta[0:8]` and its biases occupy `theta[8:12]`. The residual block uses slices `12:28`, `28:32`, `32:48` and `48:52`. The classifier uses `theta[52:62]`, with its two biases in the last two positions.
+
+`pack` checks shapes, flattens each array row by row and concatenates the results. `unpack` uses the stored shapes to take and reshape successive slices. The returned arrays share memory with the vector, so editing a view also changes the vector. We verified that unpacking and repacking the initialized parameters gives exactly the original 62 values. Backpropagation computes derivatives in reverse order, but packing them in the original order keeps every derivative aligned with its parameter.
+
+### How do `_activations` and `forward` differ?
+
+For eight points in the 62-parameter example, `_activations` returns the input (2 × 8), dense output (4 × 8) and residual output (4 × 8) in a list. Backpropagation uses these intermediate values. `forward` unpacks the parameters, takes the last activation, appends the bias row and converts the classifier's log probabilities into a 2 × 8 probability matrix.
+
+### What do the remaining network methods do?
+
+`predict` chooses the most probable class per column. `_check_targets` verifies label shape, nonnegativity and column sums. `accuracy` returns the fraction of correct predictions. `loss_and_gradient` saves activations, computes mean cross-entropy and classifier derivatives, then excludes the constant bias row from the gradient passed to the hidden layers. In reverse order, each layer passes `result[0]` to its predecessor and stores its parameter derivatives from `result[1:]`. The optimizer receives one loss and a gradient vector ordered like the parameters.

@@ -4,7 +4,7 @@ A NumPy implementation of classification models, from softmax regression to neur
 
 | Directory | Contents |
 | --- | --- |
-| [part2](part2/) | [Standard and residual layers](part2/layers.py), [experiments](part2/experiments/), [tests](part2/tests/), [plots](part2/results/) and the [development log](part2/development_log.md) |
+| [part2](part2/) | [Network](part2/network.py), [layers](part2/layers.py), [experiments](part2/experiments/), [tests](part2/tests/), [plots](part2/results/) and the [development log](part2/development_log.md) |
 | [part1](part1/README.md) | Experiment index, softmax and optimizer tests, figures, trial results, checkpoints and study guides |
 | [shared](shared/) | [Softmax loss](shared/softmax.py), [Adam and SGD](shared/optimizer.py) and [dataset inspection](shared/inspect_data.py) |
 | [data](data/) | SwissRoll, Peaks and GMM training and validation data |
@@ -30,6 +30,30 @@ Run these commands from the repository root. The first command checks the datase
 .\.venv\Scripts\python.exe -m shared.inspect_data
 .\.venv\Scripts\python.exe -m unittest discover -v
 ```
+
+## Part 2 | Complete network
+
+Task 3 connects the tanh layers to the shared softmax classifier. The [network](part2/network.py) accepts an input dimension, a sequence of dense widths and a class count. Each optional residual width adds one block with that internal width. The block preserves the width of its input. For the assignment's layer count L, count each dense layer and each residual block once, then add one for softmax.
+
+```python
+from part2.network import Network
+
+standard = Network(2, (4, 4), 2)                    # Two dense layers
+residual = Network(2, (4,), 2, residual_widths=(4,))  # Projection and one block
+theta = residual.initialize(seed=42)
+print(residual.parameter_count)  # 62, including the classifier and biases
+```
+
+Use features shaped `(input_dim, samples)` and one-hot labels shaped `(num_classes, samples)`. The network adds the classifier bias row internally. Pass `model.loss_and_gradient` and the flat initial vector to the shared optimizer. For an executable example see the [XOR training test](part2/tests/test_network_training.py).
+
+Run these commands from the repository root to verify the network and regenerate the [gradient plots](part2/results/network_gradient_check.png) and [numerical results](part2/results/network_gradient_check.csv).
+
+```powershell
+.\.venv\Scripts\python.exe -m unittest part2.tests.test_network part2.tests.test_network_training -v
+.\.venv\Scripts\python.exe -m part2.experiments.network_gradient_check
+```
+
+The experiment perturbs every weight and bias together, including softmax, and measures the change in mean cross-entropy. The tests also compare individual derivatives with central differences and train both architectures on the four XOR points with Adam and SGD.
 
 ## Part 2 | Standard layer and residual block
 
